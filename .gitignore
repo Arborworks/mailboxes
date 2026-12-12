@@ -1,0 +1,12 @@
+build/
+.gradle/
+.kotlin/
+.idea/
+*.iml
+*.class
+# The Gradle wrapper jar belongs in the repository; no other jar does
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+# Never commit game files or server folders
+run/
+eula.txt
