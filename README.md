@@ -5,6 +5,8 @@ mod for Minecraft 26.3. A port of the core of the Spigot plugin
 [Dans-Plugins/Mailboxes](https://github.com/Dans-Plugins/Mailboxes). Nothing in the game files or the world save
 is changed: mail lives in Arbor's side files (`arbor-data/mailboxes/`), so removing the mod leaves the world as it was.
 
+![A chat notice in the game: New message from AliceBot. /mail list unread](docs/media/mail-notice.png)
+
 ## Commands
 
 | Command | What it does |
@@ -16,6 +18,34 @@ is changed: mail lives in Arbor's side files (`arbor-data/mailboxes/`), so remov
 
 On join a player with unread mail is told how many. A recipient who is online is told at once. Message ids are
 per mailbox and never reused.
+
+### In the game
+
+Sending a message ("Sent to AliceBot."):
+
+![/mail send AliceBot ... answered with Sent to AliceBot.](docs/media/mail-send.png)
+
+An unknown recipient is refused, and nothing is stored:
+
+![No player called Nobody has joined this server, so there is nobody to send to.](docs/media/mail-unknown-player.png)
+
+`/mail list` shows the newest message first, `[NEW]` marks unread ones:
+
+![/mail list: three messages from AliceBot, all marked [NEW]](docs/media/mail-list.png)
+
+`/mail read <id>` shows the whole message with its date and marks it read:
+
+![/mail read 1: Message #1 from AliceBot with its text](docs/media/mail-read.png)
+
+`/mail list unread` then leaves the read message out:
+
+![/mail list unread: only messages #3 and #2](docs/media/mail-list-unread.png)
+
+`/mail delete <id>`:
+
+![/mail delete 1 answered with Deleted message #1.](docs/media/mail-delete.png)
+
+The screenshots come from a real 26.3 client; `scripts/doc-shots-steps.sh` takes them again.
 
 ## Config (`config/mailboxes.properties`, written on first start)
 
