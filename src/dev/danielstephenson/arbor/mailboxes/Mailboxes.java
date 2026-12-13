@@ -142,6 +142,12 @@ public final class Mailboxes implements ArborMod {
             return session.replace(ui);
         }
 
+        /** Views without text fields (inbox, message) send their buttons here, not to onSubmit. */
+        @Override
+        public void onClick(ScreenSession s, String id) {
+            onSubmit(s, id, Map.of());
+        }
+
         @Override
         public void onSubmit(ScreenSession s, String id, Map<String, String> fields) {
             Consumer<Map<String, String>> a = actions.get(id);
