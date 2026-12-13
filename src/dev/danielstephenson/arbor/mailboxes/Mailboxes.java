@@ -5,21 +5,33 @@ import dev.danielstephenson.arbor.api.ArgType;
 import dev.danielstephenson.arbor.api.CommandSender;
 import dev.danielstephenson.arbor.api.ModContext;
 import dev.danielstephenson.arbor.api.ModLogger;
+import dev.danielstephenson.arbor.api.Node;
 import dev.danielstephenson.arbor.api.Player;
+import dev.danielstephenson.arbor.api.ScreenEvents;
+import dev.danielstephenson.arbor.api.ScreenSession;
+import dev.danielstephenson.arbor.api.Text;
+import dev.danielstephenson.arbor.api.Ui;
+import dev.danielstephenson.arbor.api.UiLimits;
+import dev.danielstephenson.arbor.api.UiScreen;
 import dev.danielstephenson.arbor.mailboxes.MailStore.Mail;
 import dev.danielstephenson.arbor.mailboxes.api.MailboxesApi;
 import dev.danielstephenson.arbor.mailboxes.api.MailboxesApi.Result;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
  * {@code /mail}: persistent messages between players, also to players who are offline, kept outside the
  * world save (arbor per-player data). {@code /mail send <player> <text>}, {@code list [unread] [page]},
- * {@code read <id>}, {@code delete <id>}. On join a player is told how many unread messages wait.
+ * {@code read <id>}, {@code delete <id>}; bare {@code /mail} opens a mailbox screen (Arbor clients) or lists in chat.
+ * On join a player is told how many unread messages wait (action bar and a clickable chat line).
  * Other mods send through the {@link MailboxesApi} service.
  */
 public final class Mailboxes implements ArborMod {
@@ -50,9 +62,35 @@ public final class Mailboxes implements ArborMod {
         joinNotice = ctx.config().getBoolean("unreadNoticeOnJoin", true);
 
         ctx.services().provide(MailboxesApi.class, new Api());
-        ctx.commands().command("mail").optionalArgument("args", ArgType.TEXT).executes(this::run);
+        ctx.commands().command("mail")
+                .literal("send", c -> c.argument("player", ArgType.WORD).argument("text", ArgType.TEXT)
+                        .executes(s -> player(s, me -> chatSend(me, s.args().string("player"), s.args().string("text")))))
+                .literal("list", c -> c.optionalArgument("options", ArgType.TEXT)
+                        .executes(s -> player(s, me -> list(me, s.args().has("options") ? s.args().string("options").strip() : ""))))
+                .literal("unread", c -> c.optionalArgument("page", ArgType.INTEGER)
+                        .executes(s -> player(s, me -> list(me, "unread" + (s.args().has("page") ? " " + s.args().integer("page") : "")))))
+                .literal("read", c -> c.argument("id", ArgType.INTEGER)
+                        .executes(s -> player(s, me -> read(me, s.args().integer("id")))))
+                .literal("delete", c -> c.argument("id", ArgType.INTEGER)
+                        .executes(s -> player(s, me -> delete(me, s.args().integer("id")))))
+                .literal("inbox", c -> c.executes(s -> player(s, this::openInbox)))
+                .literal("help", c -> c.executes(s -> player(s, this::help)))
+                .executes(s -> player(s, this::openInbox));
         ctx.events().onPlayerJoin(this::onJoin);
         log.info("loaded: /mail (send, list, read, delete), service MailboxesApi (game " + ctx.gameVersion() + ")");
+    }
+
+    private void player(CommandSender sender, Consumer<Player> then) {
+        Optional<Player> who = sender.player();
+        if (who.isEmpty()) {
+            sender.reply("Only players have a mailbox.");
+            return;
+        }
+        then.accept(who.get());
+    }
+
+    private static String plural(int n) {
+        return n + " unread message" + (n == 1 ? "" : "s");
     }
 
     private void onJoin(Player p) {
@@ -63,65 +101,214 @@ public final class Mailboxes implements ArborMod {
         if (n > 0) {
             // a moment later, so it is not lost among the join messages
             context.scheduler().runLater(40, () -> {
-                p.sendMessage("You have " + n + " unread message" + (n == 1 ? "" : "s") + ". /mail list unread");
+                notice(p, "You have " + plural(n) + ".");
                 log.info("told " + p.name() + " about " + n + " unread message(s)");
             });
         }
     }
 
-    private void run(CommandSender sender) {
-        Optional<Player> who = sender.player();
-        if (who.isEmpty()) {
-            sender.reply("Only players have a mailbox.");
-            return;
+    /** The action bar (seen at once) plus a clickable chat line that opens the mailbox. */
+    private void notice(Player p, String text) {
+        p.sendActionBar(text);
+        p.sendMessage(Text.literal(text + " ").append(Text.literal("[Open mailbox]").color("green").underline()
+                .runCommand("/mail").hover("Open your mailbox (/mail)")));
+    }
+
+    private void help(Player me) {
+        me.sendMessage("Mailbox: /mail opens it. /mail send <player> <text> | /mail list [unread] [page] | /mail unread | "
+                + "/mail read <id> | /mail delete <id>");
+    }
+
+    // ---- the screen (Arbor clients); everyone else gets the chat versions below
+
+    /** One open screen of one player: the current view's buttons, and the events routed to them. */
+    private final class Gui implements ScreenEvents {
+        final Player me;
+        ScreenSession session;
+        private Map<String, Consumer<Map<String, String>>> actions = Map.of();
+
+        Gui(Player me) {
+            this.me = me;
         }
-        Player me = who.get();
-        String line = sender.args().has("args") ? sender.args().string("args").strip() : "";
-        String[] w = line.split("\\s+", 3);
-        switch (w[0].toLowerCase(java.util.Locale.ROOT)) {
-            case "send" -> send(me, w);
-            case "list" -> list(me, line.length() > 4 ? line.substring(4).strip() : "");
-            case "read", "open" -> withId(me, w, "read", id -> read(me, id));
-            case "delete", "remove" -> withId(me, w, "delete", id -> delete(me, id));
-            default -> me.sendMessage("Mail: /mail send <player> <text> | /mail list [unread] [page] | /mail read <id> | /mail delete <id>");
+
+        /** Shows a view (opens the screen the first time). False when the player's client cannot show it. */
+        boolean show(String title, Node root, Map<String, Consumer<Map<String, String>>> actions) {
+            this.actions = actions;
+            UiScreen ui = UiScreen.builder(title).root(root).build();
+            if (session == null) {
+                session = me.openScreen(ui, this);
+                return session.isOpen();
+            }
+            return session.replace(ui);
+        }
+
+        /** Views without text fields (inbox, message) send their buttons here, not to onSubmit. */
+        @Override
+        public void onClick(ScreenSession s, String id) {
+            onSubmit(s, id, Map.of());
+        }
+
+        @Override
+        public void onSubmit(ScreenSession s, String id, Map<String, String> fields) {
+            Consumer<Map<String, String>> a = actions.get(id);
+            if (a != null) {
+                a.accept(fields);
+            }
         }
     }
 
-    private void send(Player me, String[] w) {
-        if (w.length < 3) {
-            me.sendMessage("Usage: /mail send <player> <text>");
+    private void openInbox(Player me) {
+        Gui gui = new Gui(me);
+        if (!inboxView(gui, 1, "")) {
+            list(me, "");
+            me.sendMessage("(/mail help lists the commands.)");
+        }
+    }
+
+    private boolean inboxView(Gui gui, int page, String status) {
+        Player me = gui.me;
+        List<Mail> mails = store.all(me.uuid());
+        int pages = Math.max(1, (mails.size() + PAGE - 1) / PAGE);
+        int pg = Math.min(Math.max(1, page), pages);
+        List<Node> col = new ArrayList<>();
+        if (!status.isEmpty()) {
+            col.add(Ui.label(status));
+        }
+        col.add(Ui.label(mails.isEmpty() ? "Your mailbox is empty."
+                : mails.size() + " message" + (mails.size() == 1 ? "" : "s") + ", " + store.unread(me.uuid())
+                        + " unread. Page " + pg + "/" + pages));
+        Map<String, Consumer<Map<String, String>>> act = new HashMap<>();
+        for (int i = mails.size() - 1 - (pg - 1) * PAGE, n = 0; i >= 0 && n < PAGE; i--, n++) {
+            Mail m = mails.get(i);
+            col.add(Ui.row(Ui.label((m.unread() ? "[NEW] " : "") + "#" + m.id() + " from " + m.senderName() + ": " + preview(m.text())),
+                    Ui.button("read-" + m.id(), "Read"), Ui.button("del-" + m.id(), "Delete")));
+            act.put("read-" + m.id(), f -> messageView(gui, m.id(), pg));
+            act.put("del-" + m.id(), f -> {
+                boolean ok = store.delete(me.uuid(), m.id());
+                if (ok) {
+                    log.info(me.name() + " deleted message #" + m.id());
+                }
+                inboxView(gui, pg, ok ? "Deleted message #" + m.id() + "." : "That message is already gone.");
+            });
+        }
+        List<Node> nav = new ArrayList<>();
+        if (pg > 1) {
+            nav.add(Ui.button("prev", "< Newer"));
+            act.put("prev", f -> inboxView(gui, pg - 1, ""));
+        }
+        if (pg < pages) {
+            nav.add(Ui.button("next", "Older >"));
+            act.put("next", f -> inboxView(gui, pg + 1, ""));
+        }
+        nav.add(Ui.button("compose", "New message"));
+        act.put("compose", f -> composeView(gui, "", "", ""));
+        nav.add(Ui.button("close", "Close"));
+        act.put("close", f -> gui.session.close());
+        col.add(Ui.row(nav.toArray(new Node[0])));
+        return gui.show("Mailbox", Ui.column(col.toArray(new Node[0])), act);
+    }
+
+    private void messageView(Gui gui, int id, int fromPage) {
+        Player me = gui.me;
+        Optional<Mail> m = store.get(me.uuid(), id);
+        if (m.isEmpty()) {
+            inboxView(gui, fromPage, "That message is already gone.");
             return;
         }
-        Optional<UUID> to = context.server().playerId(w[1]);
+        Mail mail = m.get();
+        store.markRead(me.uuid(), id);
+        log.info(me.name() + " read message #" + id + " from " + mail.senderName());
+        Map<String, Consumer<Map<String, String>>> act = new HashMap<>();
+        List<Node> btn = new ArrayList<>();
+        if (!mail.senderId().isEmpty()) {
+            btn.add(Ui.button("reply", "Reply"));
+            act.put("reply", f -> composeView(gui, mail.senderName(), "", ""));
+        }
+        btn.add(Ui.button("delete", "Delete"));
+        act.put("delete", f -> {
+            if (store.delete(me.uuid(), id)) {
+                log.info(me.name() + " deleted message #" + id);
+            }
+            inboxView(gui, fromPage, "Deleted message #" + id + ".");
+        });
+        btn.add(Ui.button("back", "Back"));
+        act.put("back", f -> inboxView(gui, fromPage, ""));
+        gui.show("Message #" + id, Ui.column(
+                Ui.label("From " + mail.senderName() + ", " + WHEN.format(Instant.ofEpochMilli(mail.sentMillis()))),
+                Ui.label(mail.text()), Ui.row(btn.toArray(new Node[0]))), act);
+    }
+
+    private void composeView(Gui gui, String to, String text, String status) {
+        Map<String, Consumer<Map<String, String>>> act = new HashMap<>();
+        act.put("send", f -> {
+            String name = f.getOrDefault("to", "").strip();
+            String body = f.getOrDefault("text", "");
+            Outcome o = deliver(gui.me, name, body);
+            if (o.ok()) {
+                inboxView(gui, 1, o.message());
+            } else {
+                composeView(gui, name, body, o.message());
+            }
+        });
+        act.put("back", f -> inboxView(gui, 1, ""));
+        List<Node> col = new ArrayList<>();
+        if (!status.isEmpty()) {
+            col.add(Ui.label(status));
+        }
+        col.add(Ui.label("Send a message to a player who has joined this server (online or not)."));
+        col.add(Ui.textField("to", "Player name", to));
+        col.add(Ui.textField("text", "Message (up to " + Math.min(maxLength, UiLimits.MAX_FIELD_VALUE) + " characters here)", text));
+        col.add(Ui.row(Ui.button("send", "Send"), Ui.button("back", "Back")));
+        gui.show("New message", Ui.column(col.toArray(new Node[0])), act);
+    }
+
+    private static String preview(String text) {
+        String t = text.replace('\n', ' ');
+        return t.length() > 40 ? t.substring(0, 40) + "..." : t;
+    }
+
+    // ---- sending, shared by the command and the screen
+
+    private record Outcome(boolean ok, String message) { }
+
+    private Outcome deliver(Player me, String name, String raw) {
+        if (name.isEmpty()) {
+            return new Outcome(false, "Type the name of the player to write to.");
+        }
+        Optional<UUID> to = context.server().playerId(name);
         if (to.isEmpty()) {
-            me.sendMessage("No player called " + w[1] + " has joined this server, so there is nobody to send to.");
-            log.info(me.name() + " tried to send to unknown player " + w[1]);
-            return;
+            log.info(me.name() + " tried to send to unknown player " + name);
+            return new Outcome(false, "No player called " + name + " has joined this server, so there is nobody to send to. Check the spelling.");
         }
         if (noSelf && to.get().equals(me.uuid())) {
-            me.sendMessage("You cannot send a message to yourself.");
-            return;
+            return new Outcome(false, "You cannot send a message to yourself.");
         }
-        String text = w[2].strip();
+        String text = raw.strip();
         if (text.length() >= 2 && text.startsWith("\"") && text.endsWith("\"")) {
             text = text.substring(1, text.length() - 1);
         }
         Result r = store.deliver(to.get(), me.uuid().toString(), me.name(), text, maxLength, maxBox);
-        switch (r) {
+        return switch (r) {
             case DELIVERED -> {
-                me.sendMessage("Sent to " + w[1] + ".");
-                log.info(me.name() + " sent a message to " + w[1] + " (" + to.get() + ")");
+                log.info(me.name() + " sent a message to " + name + " (" + to.get() + ")");
                 notifyOnline(to.get(), me.name());
+                yield new Outcome(true, "Sent to " + name + ".");
             }
-            case TEXT_EMPTY -> me.sendMessage("The message is empty.");
-            case TEXT_TOO_LONG -> me.sendMessage("The message is too long (at most " + maxLength + " characters).");
-            case MAILBOX_FULL -> me.sendMessage(w[1] + "'s mailbox is full; nothing was sent.");
-        }
+            case TEXT_EMPTY -> new Outcome(false, "The message is empty: write something after the name.");
+            case TEXT_TOO_LONG -> new Outcome(false, "The message is too long (at most " + maxLength + " characters).");
+            case MAILBOX_FULL -> new Outcome(false, name + "'s mailbox is full; nothing was sent.");
+        };
+    }
+
+    private void chatSend(Player me, String name, String text) {
+        me.sendMessage(deliver(me, name, text).message());
     }
 
     private void notifyOnline(UUID to, String from) {
-        context.server().player(to).ifPresent(p -> p.sendMessage("New message from " + from + ". /mail list unread"));
+        context.server().player(to).ifPresent(p -> notice(p, "New message from " + from + "."));
     }
+
+    // ---- chat versions (also the fallback without Arbor on the client)
 
     private void list(Player me, String rest) {
         boolean unreadOnly = false;
@@ -141,7 +328,7 @@ public final class Mailboxes implements ArborMod {
         final boolean only = unreadOnly;
         List<Mail> mails = store.all(me.uuid()).stream().filter(m -> !only || m.unread()).toList();
         if (mails.isEmpty()) {
-            me.sendMessage(only ? "You have no unread messages." : "Your mailbox is empty.");
+            me.sendMessage(only ? "You have no unread messages." : "Your mailbox is empty. /mail send <player> <text> writes one.");
             log.info(me.name() + " listed: 0 messages");
             return;
         }
@@ -151,8 +338,11 @@ public final class Mailboxes implements ArborMod {
         // newest first
         for (int i = mails.size() - 1 - (page - 1) * PAGE, n = 0; i >= 0 && n < PAGE; i--, n++) {
             Mail m = mails.get(i);
-            String preview = m.text().length() > 40 ? m.text().substring(0, 40) + "..." : m.text();
-            me.sendMessage("#" + m.id() + (m.unread() ? " [NEW] " : " ") + "from " + m.senderName() + ": " + preview);
+            String line = "#" + m.id() + (m.unread() ? " [NEW] " : " ") + "from " + m.senderName() + ": " + preview(m.text());
+            me.sendMessage(Text.literal(line).runCommand("/mail read " + m.id()).hover("Click to read #" + m.id()));
+        }
+        if (page < pages) {
+            me.sendMessage("More: /mail list " + (only ? "unread " : "") + (page + 1));
         }
         log.info(me.name() + " listed: " + mails.size() + " message(s)" + (only ? " (unread)" : ""));
     }
@@ -160,12 +350,16 @@ public final class Mailboxes implements ArborMod {
     private void read(Player me, int id) {
         Optional<Mail> m = store.get(me.uuid(), id);
         if (m.isEmpty()) {
-            me.sendMessage("You have no message #" + id + ".");
+            me.sendMessage("You have no message #" + id + ". /mail list shows your messages.");
             return;
         }
         Mail mail = m.get();
         me.sendMessage("Message #" + id + " from " + mail.senderName() + ", " + WHEN.format(Instant.ofEpochMilli(mail.sentMillis())) + ":");
         me.sendMessage(mail.text());
+        if (!mail.senderId().isEmpty()) {
+            me.sendMessage(Text.literal("[Reply]").color("green").suggestCommand("/mail send " + mail.senderName() + " ")
+                    .append(Text.literal(" [Delete]").color("red").runCommand("/mail delete " + id)));
+        }
         store.markRead(me.uuid(), id);
         log.info(me.name() + " read message #" + id + " from " + mail.senderName());
     }
@@ -176,18 +370,6 @@ public final class Mailboxes implements ArborMod {
             log.info(me.name() + " deleted message #" + id);
         } else {
             me.sendMessage("You have no message #" + id + ".");
-        }
-    }
-
-    private static void withId(Player me, String[] w, String verb, java.util.function.IntConsumer then) {
-        if (w.length < 2) {
-            me.sendMessage("Usage: /mail " + verb + " <id>");
-            return;
-        }
-        try {
-            then.accept(Integer.parseInt(w[1].replace("#", "")));
-        } catch (NumberFormatException e) {
-            me.sendMessage("Not a message id: " + w[1]);
         }
     }
 

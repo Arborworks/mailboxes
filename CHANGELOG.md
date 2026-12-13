@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- `/mail` opens a mailbox screen (Arbor 0.7.0 server screens): messages with Read / Delete, paging, a message view with
+  Reply, and a New message form with clearer errors. Clients without Arbor get the chat list.
+- `/mail` has real literal subcommands (tab completion) and `/mail help`, `/mail unread [page]`, `/mail inbox`; `list`,
+  `read`, `delete` and `send` behave as before. `read` and `delete` now take a number (the game rejects other words).
+- The unread notice on join and for new mail also shows in the action bar, with a clickable `[Open mailbox]` in chat;
+  listed messages are clickable and a read message offers `[Reply]` / `[Delete]`.
+- Clearer empty-mailbox, empty-message and unknown-player texts.
+- `requires-arbor` is now `0.7.0`. Stored mail is unchanged.
+
 - Docs: screenshots of the commands in the game (`docs/media/`, `scripts/doc-shots-steps.sh`).
 - Recipients are now resolved with Arbor's `Server.playerId` (user cache, case-insensitive, offline players who
   joined before). The mod's own name index is gone; old `name.*` keys in the server data file are ignored and left

@@ -17,7 +17,7 @@ HERE="$(cd "$(dirname "$0")/.." && pwd)"
 if [ -z "${ARBOR_REPO:-}" ]; then ARBOR_REPO="$HERE/../arbor"; [ -d "$ARBOR_REPO" ] || ARBOR_REPO="$HERE/../mc-arbor"; fi
 ARBOR_REPO="$(cd "$ARBOR_REPO" && pwd)"
 DIR="$ARBOR_SERVER_DIR"
-PORT="${ARBOR_PORT:-25624}"
+PORT="${ARBOR_PORT:-25703}"
 source "$ARBOR_REPO/scripts/test-server-lib.sh"
 
 arbor_port_free "$PORT" || { echo "port $PORT is in use; set ARBOR_PORT" >&2; exit 1; }
@@ -30,7 +30,7 @@ if [ -n "${MAILBOXES_TEST_REQUIRES_ARBOR:-}" ]; then
   OV="$DIR/requires-override"; mkdir -p "$OV"
   sed "s/^requires-arbor=.*/requires-arbor=$MAILBOXES_TEST_REQUIRES_ARBOR/" "$HERE/resources/arbor-mod.properties" > "$OV/arbor-mod.properties"
   "$JAVA_HOME/bin/jar" uf "$DIR/mods/mailboxes.jar" -C "$OV" arbor-mod.properties
-  echo "NOTE: test copy of mailboxes.jar has requires-arbor=$MAILBOXES_TEST_REQUIRES_ARBOR (real jar: 0.4.0)"
+  echo "NOTE: test copy of mailboxes.jar has requires-arbor=$MAILBOXES_TEST_REQUIRES_ARBOR (real jar: 0.7.0)"
 fi
 
 # the probe: a second mod that depends on mailboxes and uses its service
@@ -45,7 +45,7 @@ cp "$HERE/scripts/probe/arbor-mod.properties" "$PROBE/classes/"
 export ARBOR_AGENT="$ARBOR_REPO/build/jars/arbor-agent.jar"
 bot() { # name seconds "command": the bot joins, runs one command, leaves (output printed and kept)
   python3 -I "$ARBOR_REPO/scripts/join_bot.py" "$PORT" "$1" "$2" "--run=$3" > "bot-$1.log" 2>&1 || true
-  echo "## $1: /$3"; cat "bot-$1.log"; sleep 3
+  echo "## $1: /$3"; cat "bot-$1.log"; sleep 5
 }
 cd "$DIR"
 trap arbor_cleanup EXIT
@@ -82,9 +82,18 @@ expect 'got reply: .*You have 2 unread messages' bot-BobBot.log "unread notice o
 expect 'got reply: .*#1 \[NEW\] from AliceBot: hello Bob' bot-BobBot.log "listed #1"
 expect 'got reply: .*#2 \[NEW\] from ProbeMod: hello via the service' bot-BobBot.log "listed #2 (from the service)"
 wait_for 'told BobBot about 2 unread' 5
+wait_for 'BobBot left the game' 40
+bot BobBot 9 "mail"
+expect 'got reply: .*#1 \[NEW\] from AliceBot' bot-BobBot.log "bare /mail falls back to the chat list without Arbor"
+expect 'got reply: .*/mail help lists the commands' bot-BobBot.log "fallback hint"
+bot BobBot 9 "mail help"
+expect 'got reply: .*/mail send <player> <text>' bot-BobBot.log "help text"
+bot BobBot 9 "mail unread"
+expect 'got reply: .*Unread messages \(2\)' bot-BobBot.log "/mail unread literal"
 bot BobBot 9 "mail read 1"
 expect 'got reply: .*Message #1 from AliceBot' bot-BobBot.log "read header"
 expect 'got reply: .*hello Bob, this is Alice' bot-BobBot.log "read text"
+expect 'got reply: .*\[Reply\]' bot-BobBot.log "reply/delete buttons in chat"
 bot BobBot 9 "mail list unread"
 expect 'got reply: .*#2 \[NEW\]' bot-BobBot.log "#2 still unread"
 if grep -q '#1 \[NEW\]' bot-BobBot.log; then echo "#1 is still unread" >&2; exit 1; fi

@@ -11,12 +11,15 @@ is changed: mail lives in Arbor's side files (`arbor-data/mailboxes/`), so remov
 
 | Command | What it does |
 |---|---|
+| `/mail` (or `/mail inbox`) | Opens the mailbox screen on a client with Arbor 0.7.0 or newer: your messages (newest first, `[NEW]` for unread) with Read and Delete buttons, paging, and a New message form. Reading a message offers Reply, Delete and Back. Without Arbor on the client it lists your messages in chat instead. |
+| `/mail help` | One line listing the commands. |
 | `/mail send <player> <text>` | Sends a message. The recipient must have joined this server at least once (found through Arbor's user cache, case-insensitive). Quotes around the text are optional. |
 | `/mail list [unread] [page]` | Lists your messages, newest first, 8 per page, with a preview. `[NEW]` marks unread ones. |
+| `/mail unread [page]` | Shortcut for `/mail list unread`. |
 | `/mail read <id>` | Shows the whole message and marks it read. |
 | `/mail delete <id>` | Deletes a message. |
 
-On join a player with unread mail is told how many. A recipient who is online is told at once. Message ids are
+On join a player with unread mail is told how many (action bar plus a chat line with a clickable `[Open mailbox]`). A recipient who is online is told the same way at once. In chat, listed messages are clickable (read) and a read message shows `[Reply]` / `[Delete]`. The compose screen limits text to 256 characters (Arbor text field limit); `/mail send` allows `maxMessageLength`. Message ids are
 per mailbox and never reused.
 
 ### In the game
@@ -81,7 +84,7 @@ right after a send and checks the mail is still there.
 - Archive and unarchive (`/m archive`), `list archived`
 - `/m config` and `/m stats`, welcome message and quotes options, usage reporting (deliberately not ported)
 - Permission nodes (Arbor has operator levels only)
-- Tab completion of player names and message ids (see Arbor gaps below)
+- Tab completion of offline player names and message ids (see Arbor gaps below)
 - Importing data from the Spigot plugin (this starts with fresh data)
 - Later: mail across a tenant's servers through dsh-link
 
@@ -90,10 +93,10 @@ right after a send and checks the mail is still there.
 - ~~No way to look up an offline player's name or UUID~~ Resolved in Arbor 0.4.0:
   `Server.playerId(name)` reads the game's user cache, so the mod no longer keeps its own name index. Mail still
   cannot go to a player who never joined.
-- Commands cannot have literal subcommands or typed argument lists per subcommand, so `/mail` takes one `TEXT` argument
-  and parses it; the game client gets no completion for `send`, player names or ids.
+- Resolved in Arbor 0.7.0: `/mail` now uses literal subcommands (`send`, `list`, `unread`, `read`, `delete`, `inbox`, `help`) that tab-complete.
+- Still open: a command argument cannot suggest offline players who joined before, so the recipient of `/mail send` is a plain word (typo-checked on send); the screen has no scrolling list widget on server screens, so the mailbox pages 8 messages at a time.
 
-Requires Arbor 0.4.0 or newer.
+Requires Arbor 0.7.0 or newer.
 
 ## Build and check
 
@@ -102,7 +105,7 @@ JAVA_HOME=<jdk 25> [ARBOR_REPO=<arbor checkout>] ./check.sh
 ```
 
 Builds `build/libs/mailboxes.jar` against an Arbor checkout, then runs a real 26.3 server (scratch world, loopback only,
-port 25624 or `ARBOR_PORT`) with Arbor's scripted client: sending to an offline player, a crash, the service used by a
+port 25703 or `ARBOR_PORT`) with Arbor's scripted client: sending to an offline player, a crash, the service used by a
 second mod, the join notice, read, list and delete. Game files are never in this repo (`MC_SERVER_JAR`, the accepted
 EULA file); see Arbor's docs. Put `mailboxes.jar` in a server's `mods/` folder.
 
