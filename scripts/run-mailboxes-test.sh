@@ -64,6 +64,11 @@ expect 'got reply: .*Sent to BobBot' bot-AliceBot.log "the sent reply"
 wait_for 'AliceBot sent a message to BobBot' 10
 wait_for 'AliceBot left the game' 40
 bot AliceBot 9 "mail send Nobody hi"
+wait_for 'AliceBot left the game' 40
+# tab completion of the recipient: players the server has seen (BobBot is offline now), filtered by the typed prefix
+python3 -I "$ARBOR_REPO/scripts/join_bot.py" "$PORT" AliceBot 9 "--suggest=mail send B" > bot-AliceBot.log 2>&1 || true
+cat bot-AliceBot.log; sleep 5
+expect 'bot: suggestions: BobBot$' bot-AliceBot.log "recipient tab completion offers the offline BobBot"
 expect 'got reply: .*No player called Nobody' bot-AliceBot.log "unknown recipient refused"
 wait_for 'AliceBot left the game' 40
 bot AliceBot 9 "mail send AliceBot note to self"
