@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Dialog forms for clients without Arbor.** Bare `/mail` (and `/mail inbox`) on a client without the Arbor mod now opens the
+  game's own dialog screen (Arbor 0.8.0 `Player.showDialog`): pick a message and Read it, Reply, Delete, or write a New
+  message (To and Message fields), instead of a chat list. `/mail dialog` opens it on any client. `/mail list` still lists in chat.
+- `requires-arbor` is now `0.8.0`.
+
 - `/mail` opens a mailbox screen (Arbor 0.7.0 server screens): messages with Read / Delete, paging, a message view with
   Reply, and a New message form with clearer errors. Clients without Arbor get the chat list.
 - `/mail` has real literal subcommands (tab completion) and `/mail help`, `/mail unread [page]`, `/mail inbox`; `list`,

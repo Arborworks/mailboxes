@@ -3,6 +3,8 @@ package dev.danielstephenson.arbor.mailboxes;
 import dev.danielstephenson.arbor.api.ArborMod;
 import dev.danielstephenson.arbor.api.ArgType;
 import dev.danielstephenson.arbor.api.CommandSender;
+import dev.danielstephenson.arbor.api.DialogAnswer;
+import dev.danielstephenson.arbor.api.DialogSpec;
 import dev.danielstephenson.arbor.api.ModContext;
 import dev.danielstephenson.arbor.api.ModLogger;
 import dev.danielstephenson.arbor.api.Node;
@@ -74,6 +76,7 @@ public final class Mailboxes implements ArborMod {
                 .literal("delete", c -> c.argument("id", ArgType.INTEGER)
                         .executes(s -> player(s, me -> delete(me, s.args().integer("id")))))
                 .literal("inbox", c -> c.executes(s -> player(s, this::openInbox)))
+                .literal("dialog", c -> c.executes(s -> player(s, me -> inboxDialog(me, ""))))
                 .literal("help", c -> c.executes(s -> player(s, this::help)))
                 .executes(s -> player(s, this::openInbox));
         ctx.events().onPlayerJoin(this::onJoin);
@@ -162,9 +165,106 @@ public final class Mailboxes implements ArborMod {
     private void openInbox(Player me) {
         Gui gui = new Gui(me);
         if (!inboxView(gui, 1, "")) {
-            list(me, "");
-            me.sendMessage("(/mail help lists the commands.)");
+            // no Arbor client: the game's own dialog screen (Arbor 0.8.0), else the chat list
+            try {
+                inboxDialog(me, "");
+            } catch (UnsupportedOperationException | IllegalStateException e) {
+                log.info("dialogs are not available for " + me.name() + ": " + e.getMessage());
+                list(me, "");
+                me.sendMessage("(/mail help lists the commands.)");
+            }
         }
+    }
+
+    // ---- dialog forms: the game's own dialog screen, for clients without Arbor
+
+    private static final int DIALOG_MESSAGES = 12;
+
+    private void inboxDialog(Player me, String status) {
+        List<Mail> mails = new ArrayList<>(store.all(me.uuid()));
+        java.util.Collections.reverse(mails); // newest first
+        DialogSpec.Builder b = DialogSpec.builder("Mailbox");
+        if (!status.isEmpty()) {
+            b.body(status);
+        }
+        if (mails.isEmpty()) {
+            b.body("Your mailbox is empty.");
+        } else {
+            long unread = mails.stream().filter(Mail::unread).count();
+            b.body(mails.size() + " message" + (mails.size() == 1 ? "" : "s") + ", " + unread + " unread. Pick one to read.");
+            List<DialogSpec.Option> options = new ArrayList<>();
+            for (Mail m : mails.subList(0, Math.min(DIALOG_MESSAGES, mails.size()))) {
+                options.add(new DialogSpec.Option(Integer.toString(m.id()),
+                        "#" + m.id() + (m.unread() ? " [NEW] " : " ") + m.senderName() + ": " + shorten(preview(m.text()), 40)));
+            }
+            b.options("message", "Message", null, options.toArray(new DialogSpec.Option[0]));
+            b.button("read", "Read");
+        }
+        b.button("compose", "New message").button("close", "Close");
+        me.showDialog(b.build(), a -> {
+            switch (a.button()) {
+                case "read" -> messageDialog(me, Integer.parseInt(a.text("message")));
+                case "compose" -> composeDialog(me, "", "", "");
+                default -> { }
+            }
+        });
+        log.info(me.name() + " opened the inbox dialog: " + mails.size() + " message(s)");
+    }
+
+    private void messageDialog(Player me, int id) {
+        Optional<Mail> m = store.get(me.uuid(), id);
+        if (m.isEmpty()) {
+            inboxDialog(me, "You have no message #" + id + ".");
+            return;
+        }
+        Mail mail = m.get();
+        DialogSpec.Builder b = DialogSpec.builder("Message #" + id + " from " + mail.senderName())
+                .body(WHEN.format(Instant.ofEpochMilli(mail.sentMillis())))
+                .body(mail.text());
+        if (!mail.senderId().isEmpty()) {
+            b.button("reply", "Reply");
+        }
+        b.button("delete", "Delete").button("back", "Back");
+        store.markRead(me.uuid(), id);
+        log.info(me.name() + " read message #" + id + " from " + mail.senderName() + " (dialog)");
+        me.showDialog(b.build(), a -> {
+            switch (a.button()) {
+                case "reply" -> composeDialog(me, mail.senderName(), "", "");
+                case "delete" -> {
+                    store.delete(me.uuid(), id);
+                    log.info(me.name() + " deleted message #" + id + " (dialog)");
+                    inboxDialog(me, "Deleted message #" + id + ".");
+                }
+                default -> inboxDialog(me, "");
+            }
+        });
+    }
+
+    private void composeDialog(Player me, String to, String text, String status) {
+        DialogSpec.Builder b = DialogSpec.builder("New message");
+        if (!status.isEmpty()) {
+            b.body(status);
+        }
+        b.text("to", "To (a player who has joined)", to, 16)
+                .textArea("message", "Message", text, Math.min(maxLength, DialogSpec.MAX_TEXT), 6)
+                .button("send", "Send").button("cancel", "Cancel");
+        me.showDialog(b.build(), a -> {
+            if (!a.button().equals("send")) {
+                inboxDialog(me, "");
+                return;
+            }
+            Outcome o = deliver(me, a.text("to").strip(), a.text("message"));
+            if (o.ok()) {
+                me.sendMessage(o.message());
+                inboxDialog(me, o.message());
+            } else {
+                composeDialog(me, a.text("to"), a.text("message"), o.message()); // keep what was typed
+            }
+        });
+    }
+
+    private static String shorten(String s, int max) {
+        return s.length() > max ? s.substring(0, max - 3) + "..." : s;
     }
 
     private boolean inboxView(Gui gui, int page, String status) {

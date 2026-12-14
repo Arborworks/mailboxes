@@ -83,9 +83,6 @@ expect 'got reply: .*#1 \[NEW\] from AliceBot: hello Bob' bot-BobBot.log "listed
 expect 'got reply: .*#2 \[NEW\] from ProbeMod: hello via the service' bot-BobBot.log "listed #2 (from the service)"
 wait_for 'told BobBot about 2 unread' 5
 wait_for 'BobBot left the game' 40
-bot BobBot 9 "mail"
-expect 'got reply: .*#1 \[NEW\] from AliceBot' bot-BobBot.log "bare /mail falls back to the chat list without Arbor"
-expect 'got reply: .*/mail help lists the commands' bot-BobBot.log "fallback hint"
 bot BobBot 9 "mail help"
 expect 'got reply: .*/mail send <player> <text>' bot-BobBot.log "help text"
 bot BobBot 9 "mail unread"
@@ -97,6 +94,22 @@ expect 'got reply: .*\[Reply\]' bot-BobBot.log "reply/delete buttons in chat"
 bot BobBot 9 "mail list unread"
 expect 'got reply: .*#2 \[NEW\]' bot-BobBot.log "#2 still unread"
 if grep -q '#1 \[NEW\]' bot-BobBot.log; then echo "#1 is still unread" >&2; exit 1; fi
+# Bare /mail on a client without Arbor shows the game's own dialog (Player.showDialog): the vanilla-protocol bot reads the
+# dialog packet and answers it like the game would (custom click action with the input values): read #1, reply, send.
+python3 -I "$ARBOR_REPO/scripts/join_bot.py" "$PORT" BobBot 16 --dialog '--run=mail' \
+  '--answer-dialog=0:message=1|0:|0:to=AliceBot;message=Thanks Alice, got it' > bot-BobBot.log 2>&1 || true
+cat bot-BobBot.log
+expect 'bot: dialog title=Mailbox body=\[.2 messages, 1 unread. Pick one to read..\] inputs=message:[a-z:_]*single_option buttons=Read,New message,Close' bot-BobBot.log "bare /mail shows the inbox as a dialog"
+expect 'bot: dialog title=Message #1 from AliceBot .*hello Bob, this is Alice.* buttons=Reply,Delete,Back' bot-BobBot.log "the message dialog"
+expect 'bot: dialog title=New message .*inputs=to:[a-z:_]*text,message:[a-z:_]*text buttons=Send,Cancel' bot-BobBot.log "the compose dialog"
+expect 'bot: dialog title=Mailbox body=\[.Sent to AliceBot' bot-BobBot.log "the inbox again after sending"
+wait_for 'BobBot read message #1 from AliceBot \(dialog\)' 10
+wait_for 'BobBot sent a message to AliceBot' 10
+wait_for 'BobBot left the game' 40
+sleep 5
+bot AliceBot 9 "mail list"
+expect 'got reply: .*from BobBot: Thanks Alice, got it' bot-AliceBot.log "the message written in the dialog arrived"
+if [ "$(grep -c 'dialog: dropped an answer' console2.log)" != 0 ]; then echo "a dialog answer was dropped" >&2; exit 1; fi
 bot BobBot 9 "mail delete 1"
 expect 'got reply: .*Deleted message #1' bot-BobBot.log "delete reply"
 bot BobBot 9 "mail list"
