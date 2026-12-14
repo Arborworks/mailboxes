@@ -103,7 +103,7 @@ expect 'bot: dialog title=Mailbox body=\[.2 messages, 1 unread. Pick one to read
 expect 'bot: dialog title=Message #1 from AliceBot .*hello Bob, this is Alice.* buttons=Reply,Delete,Back' bot-BobBot.log "the message dialog"
 expect 'bot: dialog title=New message .*inputs=to:[a-z:_]*text,message:[a-z:_]*text buttons=Send,Cancel' bot-BobBot.log "the compose dialog"
 expect 'bot: dialog title=Mailbox body=\[.Sent to AliceBot' bot-BobBot.log "the inbox again after sending"
-wait_for 'BobBot read message #1 from AliceBot \(dialog\)' 10
+wait_for 'BobBot read message #1 from AliceBot (dialog)' 10
 wait_for 'BobBot sent a message to AliceBot' 10
 wait_for 'BobBot left the game' 40
 sleep 5
