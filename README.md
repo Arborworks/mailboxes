@@ -11,7 +11,8 @@ is changed: mail lives in Arbor's side files (`arbor-data/mailboxes/`), so remov
 
 | Command | What it does |
 |---|---|
-| `/mail` (or `/mail inbox`) | Opens the mailbox screen on a client with Arbor 0.7.0 or newer: your messages (newest first, `[NEW]` for unread) with Read and Delete buttons, paging, and a New message form. Reading a message offers Reply, Delete and Back. Without Arbor on the client it lists your messages in chat instead. |
+| `/mail` (or `/mail inbox`) | Opens the mailbox screen on a client with Arbor 0.7.0 or newer: your messages (newest first, `[NEW]` for unread) with Read and Delete buttons, paging, and a New message form. Reading a message offers Reply, Delete and Back. Without Arbor on the client the game's own dialog screen is used instead (pick a message, Read, Reply, Delete, New message), see below. |
+| `/mail dialog` | The same dialog form on any client, also one with Arbor. |
 | `/mail help` | One line listing the commands. |
 | `/mail send <player> <text>` | Sends a message. The recipient must have joined this server at least once (found through Arbor's user cache, case-insensitive). Quotes around the text are optional. |
 | `/mail list [unread] [page]` | Lists your messages, newest first, 8 per page, with a preview. `[NEW]` marks unread ones. |
@@ -21,6 +22,14 @@ is changed: mail lives in Arbor's side files (`arbor-data/mailboxes/`), so remov
 
 On join a player with unread mail is told how many (action bar plus a chat line with a clickable `[Open mailbox]`). A recipient who is online is told the same way at once. In chat, listed messages are clickable (read) and a read message shows `[Reply]` / `[Delete]`. The compose screen limits text to 256 characters (Arbor text field limit); `/mail send` allows `maxMessageLength`. Message ids are
 per mailbox and never reused.
+
+### Dialog forms on a vanilla client
+
+A player whose client has no Arbor mod gets the mailbox as the game's own dialog screens (Arbor's `Player.showDialog`, Arbor
+0.8.0 or later): the inbox with a message picker, the message with Reply / Delete / Back, and a New message form with To
+and Message fields. Nothing is installed on the client and nothing is saved by the dialogs; mail still lives only in
+`arbor-data/mailboxes/`. `scripts/run-mailboxes-test.sh` proves it with the scripted vanilla-protocol client: it reads the
+dialog packet, answers it as the game does (a custom click action with the input values) and checks that the reply arrived.
 
 ### In the game
 
@@ -96,7 +105,7 @@ right after a send and checks the mail is still there.
 - Resolved in Arbor 0.7.0: `/mail` now uses literal subcommands (`send`, `list`, `unread`, `read`, `delete`, `inbox`, `help`) that tab-complete.
 - Still open: a command argument cannot suggest offline players who joined before, so the recipient of `/mail send` is a plain word (typo-checked on send); the screen has no scrolling list widget on server screens, so the mailbox pages 8 messages at a time.
 
-Requires Arbor 0.7.0 or newer.
+Requires Arbor 0.8.0 or newer.
 
 ## Build and check
 
