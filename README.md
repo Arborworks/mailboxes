@@ -31,6 +31,10 @@ and Message fields. Nothing is installed on the client and nothing is saved by t
 `arbor-data/mailboxes/`. `scripts/run-mailboxes-test.sh` proves it with the scripted vanilla-protocol client: it reads the
 dialog packet, answers it as the game does (a custom click action with the input values) and checks that the reply arrived.
 
+The New message form on an unmodified 26.3 client:
+
+![The game's own dialog screen titled New message, with a To field (a player who has joined), a Message field with a 0/500 counter, and Send and Cancel buttons](docs/media/mail-compose-dialog.png)
+
 ### In the game
 
 Sending a message ("Sent to AliceBot."):
