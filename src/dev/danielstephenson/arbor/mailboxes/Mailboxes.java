@@ -115,8 +115,10 @@ public final class Mailboxes implements ArborMod {
     }
 
     private void help(Player me) {
-        me.sendMessage("Mailbox: /mail opens it. /mail send <player> <text> | /mail list [unread] [page] | /mail unread | "
-                + "/mail read <id> | /mail delete <id>");
+        me.sendMessage("Mailbox: /mail opens it. Commands:");
+        me.sendMessage("/mail send <player> <text> - write to a player, online or not");
+        me.sendMessage("/mail list [unread] [page] - your messages, newest first (/mail unread for new ones)");
+        me.sendMessage("/mail read <id> - read one; /mail delete <id> - delete one for good");
     }
 
     // ---- the screen (Arbor clients); everyone else gets the chat versions below
@@ -174,7 +176,7 @@ public final class Mailboxes implements ArborMod {
         if (!status.isEmpty()) {
             col.add(Ui.label(status));
         }
-        col.add(Ui.label(mails.isEmpty() ? "Your mailbox is empty."
+        col.add(Ui.label(mails.isEmpty() ? "Your mailbox is empty. New message writes one."
                 : mails.size() + " message" + (mails.size() == 1 ? "" : "s") + ", " + store.unread(me.uuid())
                         + " unread. Page " + pg + "/" + pages));
         Map<String, Consumer<Map<String, String>>> act = new HashMap<>();
@@ -183,13 +185,7 @@ public final class Mailboxes implements ArborMod {
             col.add(Ui.row(Ui.label((m.unread() ? "[NEW] " : "") + "#" + m.id() + " from " + m.senderName() + ": " + preview(m.text())),
                     Ui.button("read-" + m.id(), "Read"), Ui.button("del-" + m.id(), "Delete")));
             act.put("read-" + m.id(), f -> messageView(gui, m.id(), pg));
-            act.put("del-" + m.id(), f -> {
-                boolean ok = store.delete(me.uuid(), m.id());
-                if (ok) {
-                    log.info(me.name() + " deleted message #" + m.id());
-                }
-                inboxView(gui, pg, ok ? "Deleted message #" + m.id() + "." : "That message is already gone.");
-            });
+            act.put("del-" + m.id(), f -> confirmDeleteView(gui, m.id(), pg));
         }
         List<Node> nav = new ArrayList<>();
         if (pg > 1) {
@@ -225,17 +221,35 @@ public final class Mailboxes implements ArborMod {
             act.put("reply", f -> composeView(gui, mail.senderName(), "", ""));
         }
         btn.add(Ui.button("delete", "Delete"));
-        act.put("delete", f -> {
-            if (store.delete(me.uuid(), id)) {
-                log.info(me.name() + " deleted message #" + id);
-            }
-            inboxView(gui, fromPage, "Deleted message #" + id + ".");
-        });
+        act.put("delete", f -> confirmDeleteView(gui, id, fromPage));
         btn.add(Ui.button("back", "Back"));
         act.put("back", f -> inboxView(gui, fromPage, ""));
         gui.show("Message #" + id, Ui.column(
                 Ui.label("From " + mail.senderName() + ", " + WHEN.format(Instant.ofEpochMilli(mail.sentMillis()))),
                 Ui.label(mail.text()), Ui.row(btn.toArray(new Node[0]))), act);
+    }
+
+    /** Deleting is permanent, so the screen asks once before it does it. */
+    private void confirmDeleteView(Gui gui, int id, int fromPage) {
+        Player me = gui.me;
+        Optional<Mail> m = store.get(me.uuid(), id);
+        if (m.isEmpty()) {
+            inboxView(gui, fromPage, "That message is already gone.");
+            return;
+        }
+        Map<String, Consumer<Map<String, String>>> act = new HashMap<>();
+        act.put("confirm", f -> {
+            boolean ok = store.delete(me.uuid(), id);
+            if (ok) {
+                log.info(me.name() + " deleted message #" + id);
+            }
+            inboxView(gui, fromPage, ok ? "Deleted message #" + id + "." : "That message is already gone.");
+        });
+        act.put("keep", f -> inboxView(gui, fromPage, ""));
+        gui.show("Delete message #" + id + "?", Ui.column(
+                Ui.label("Delete message #" + id + " from " + m.get().senderName() + ": " + preview(m.get().text())),
+                Ui.label("This cannot be undone."),
+                Ui.row(Ui.button("confirm", "Delete it"), Ui.button("keep", "Keep it"))), act);
     }
 
     private void composeView(Gui gui, String to, String text, String status) {
@@ -257,7 +271,7 @@ public final class Mailboxes implements ArborMod {
         }
         col.add(Ui.label("Send a message to a player who has joined this server (online or not)."));
         col.add(Ui.textField("to", "Player name", to));
-        col.add(Ui.textField("text", "Message (up to " + Math.min(maxLength, UiLimits.MAX_FIELD_VALUE) + " characters here)", text));
+        col.add(Ui.textField("text", "Message (at most " + Math.min(maxLength, UiLimits.MAX_FIELD_VALUE) + " characters)", text));
         col.add(Ui.row(Ui.button("send", "Send"), Ui.button("back", "Back")));
         gui.show("New message", Ui.column(col.toArray(new Node[0])), act);
     }
