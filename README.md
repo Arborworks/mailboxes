@@ -18,7 +18,7 @@ is changed: mail lives in Arbor's side files (`arbor-data/mailboxes/`), so remov
 | `/mail list [unread] [page]` | Lists your messages, newest first, 8 per page, with a preview. `[NEW]` marks unread ones. |
 | `/mail unread [page]` | Shortcut for `/mail list unread`. |
 | `/mail read <id>` | Shows the whole message and marks it read. |
-| `/mail delete <id>` | Deletes a message. |
+| `/mail delete <id>` | Asks first, with a clickable **[Confirm]** (it runs `/mail delete <id> confirm`, valid for 30 seconds); the confirmed command deletes the message. `confirm` without a request does nothing. The `[Delete]` link under a read message runs `/mail delete <id>`, so it asks too. |
 
 On join a player with unread mail is told how many (action bar plus a chat line with a clickable `[Open mailbox]`). A recipient who is online is told the same way at once. In chat, listed messages are clickable (read) and a read message shows `[Reply]` / `[Delete]`. The compose screen limits text to 256 characters (Arbor text field limit); `/mail send` allows `maxMessageLength`. Message ids are
 per mailbox and never reused.
@@ -57,7 +57,7 @@ An unknown recipient is refused, and nothing is stored:
 
 ![/mail list unread: only messages #3 and #2](docs/media/mail-list-unread.png)
 
-`/mail delete <id>`:
+`/mail delete <id>` asks, then `/mail delete <id> confirm` deletes:
 
 ![/mail delete 1 answered with Deleted message #1.](docs/media/mail-delete.png)
 
@@ -119,7 +119,7 @@ JAVA_HOME=<jdk 25> [ARBOR_REPO=<arbor checkout>] ./check.sh
 
 Builds `build/libs/mailboxes.jar` against an Arbor checkout, then runs a real 26.3 server (scratch world, loopback only,
 port 25703 or `ARBOR_PORT`) with Arbor's scripted client: sending to an offline player, a crash, the service used by a
-second mod, the join notice, read, list and delete. Game files are never in this repo (`MC_SERVER_JAR`, the accepted
+second mod, the join notice, read, list, and delete (asks first; `confirm` deletes). Game files are never in this repo (`MC_SERVER_JAR`, the accepted
 EULA file); see Arbor's docs. Put `mailboxes.jar` in a server's `mods/` folder.
 
 MIT licence.

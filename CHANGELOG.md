@@ -14,6 +14,7 @@
   message (To and Message fields), instead of a chat list. `/mail dialog` opens it on any client. `/mail list` still lists in chat.
 - `requires-arbor` is now `0.8.0`.
 
+- `/mail delete <id>` (and the `[Delete]` link in `/mail read`) asks first with a clickable [Confirm] (or the command to type) that runs `/mail delete <id> confirm`; a request lasts 30 seconds per player and message. `confirm` without a request does nothing. The mailbox screen still has its own confirmation.
 - `/mail` opens a mailbox screen (Arbor 0.7.0 server screens): messages with Read / Delete, paging, a message view with
   Reply, and a New message form with clearer errors. Clients without Arbor get the chat list.
 - `/mail` has real literal subcommands (tab completion) and `/mail help`, `/mail unread [page]`, `/mail inbox`; `list`,

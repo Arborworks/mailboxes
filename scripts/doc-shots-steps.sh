@@ -41,5 +41,6 @@ say "/mail send Nobody hi"; sleep 2
 client_shot m6-unknown-player
 sleep 12
 say "/mail delete 1"; sleep 2
+say "/mail delete 1 confirm"; sleep 2
 client_shot m7-delete
 echo "STEPS: mailboxes shots done"

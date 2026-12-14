@@ -74,7 +74,9 @@ public final class Mailboxes implements ArborMod {
                 .literal("read", c -> c.argument("id", ArgType.INTEGER)
                         .executes(s -> player(s, me -> read(me, s.args().integer("id")))))
                 .literal("delete", c -> c.argument("id", ArgType.INTEGER)
-                        .executes(s -> player(s, me -> delete(me, s.args().integer("id")))))
+                        .optionalArgument("confirm", ArgType.WORD)
+                        .executes(s -> player(s, me -> delete(me, s.args().integer("id"),
+                                s.args().has("confirm") && s.args().string("confirm").equalsIgnoreCase("confirm")))))
                 .literal("inbox", c -> c.executes(s -> player(s, this::openInbox)))
                 .literal("dialog", c -> c.executes(s -> player(s, me -> inboxDialog(me, ""))))
                 .literal("help", c -> c.executes(s -> player(s, this::help)))
@@ -138,7 +140,7 @@ public final class Mailboxes implements ArborMod {
         me.sendMessage("Mailbox: /mail opens it. Commands:");
         me.sendMessage("/mail send <player> <text> - write to a player, online or not");
         me.sendMessage("/mail list [unread] [page] - your messages, newest first (/mail unread for new ones)");
-        me.sendMessage("/mail read <id> - read one; /mail delete <id> - delete one for good");
+        me.sendMessage("/mail read <id> - read one; /mail delete <id> - delete one for good (asks you to confirm)");
     }
 
     /** Tab completion for {@code /mail send <player>}: every player this server has seen, online or not (Arbor 0.8.0). */
@@ -252,15 +254,30 @@ public final class Mailboxes implements ArborMod {
         me.showDialog(b.build(), a -> {
             switch (a.button()) {
                 case "reply" -> composeDialog(me, mail.senderName(), "", "");
-                case "delete" -> {
-                    if (tryDelete(me, id)) {
-                        log.info(me.name() + " deleted message #" + id + " (dialog)");
-                        inboxDialog(me, "Deleted message #" + id + ".");
-                    } else {
-                        inboxDialog(me, "Message #" + id + " was not deleted.");
-                    }
-                }
+                case "delete" -> confirmDeleteDialog(me, id, mail.sentMillis());
                 default -> inboxDialog(me, "");
+            }
+        });
+    }
+
+    /** The dialog's Delete asks first too: a yes/no step that names the message and checks it is still the same one. */
+    private void confirmDeleteDialog(Player me, int id, long sentMillis) {
+        DialogSpec.Builder b = DialogSpec.builder("Delete message #" + id + "?")
+                .body("Delete message #" + id + " for good? This cannot be undone.")
+                .button("yes", "Delete it").button("no", "Keep it");
+        me.showDialog(b.build(), a -> {
+            if (!a.button().equals("yes")) {
+                inboxDialog(me, "");
+                return;
+            }
+            Optional<Mail> now = store.get(me.uuid(), id);
+            if (now.isEmpty() || now.get().sentMillis() != sentMillis) {
+                inboxDialog(me, "That message is gone or changed; nothing was deleted.");
+            } else if (tryDelete(me, id)) {
+                log.info(me.name() + " deleted message #" + id + " (dialog)");
+                inboxDialog(me, "Deleted message #" + id + ".");
+            } else {
+                inboxDialog(me, "Message #" + id + " was not deleted.");
             }
         });
     }
@@ -503,13 +520,35 @@ public final class Mailboxes implements ArborMod {
         me.sendMessage(mail.text());
         if (!mail.senderId().isEmpty()) {
             me.sendMessage(Text.literal("[Reply]").color("green").suggestCommand("/mail send " + mail.senderName() + " ")
-                    .append(Text.literal(" [Delete]").color("red").runCommand("/mail delete " + id)));
+                    .append(Text.literal(" [Delete]").color("red").runCommand("/mail delete " + id)
+                            .hover("Asks to confirm before deleting")));
         }
         markRead(me, id);
         log.info(me.name() + " read message #" + id + " from " + mail.senderName());
     }
 
-    private void delete(Player me, int id) {
+    private final Confirm confirm = new Confirm();
+
+    /** Deleting asks first: {@code /mail delete <id>} only asks, {@code ... confirm} deletes (within 30 seconds). */
+    private void delete(Player me, int id, boolean confirmed) {
+        Optional<Mail> mail = store.get(me.uuid(), id);
+        if (mail.isEmpty()) {
+            me.sendMessage("You have no message #" + id + ".");
+            return;
+        }
+        // the question names the message itself (its send time), so a confirm never deletes a different message that now has this number
+        String target = "mail delete " + id + "@" + mail.get().sentMillis();
+        if (!confirmed) {
+            confirm.ask(me.uuid(), target);
+            Confirm.prompt(me, "Delete message #" + id + " from " + mail.get().senderName() + " for good? This cannot be undone.",
+                    "mail delete " + id + " confirm");
+            return;
+        }
+        if (!confirm.take(me.uuid(), target)) {
+            me.sendMessage("Nothing to confirm: run /mail delete " + id + " first (a request lasts " + Confirm.TTL_SECONDS
+                    + " seconds). Nothing was deleted.");
+            return;
+        }
         if (tryDelete(me, id)) {
             me.sendMessage("Deleted message #" + id + ".");
             log.info(me.name() + " deleted message #" + id);
