@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A message and its number are now saved together, in one write.
+- Fixed: mail can be read while the server cannot save (a full disk); it stays unread. A failed send or delete now tells the player that nothing was changed.
+
 ## 0.2.0 (2026-12-15)
 
 - `/mail send <player>` tab-completes the names of players the server has seen, online or not (Arbor 0.8.0 `suggests` and
