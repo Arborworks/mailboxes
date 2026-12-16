@@ -65,7 +65,7 @@ public final class Mailboxes implements ArborMod {
 
         ctx.services().provide(MailboxesApi.class, new Api());
         ctx.commands().command("mail")
-                .literal("send", c -> c.argument("player", ArgType.WORD).argument("text", ArgType.TEXT)
+                .literal("send", c -> c.argument("player", ArgType.WORD).suggests(this::suggestRecipients).argument("text", ArgType.TEXT)
                         .executes(s -> player(s, me -> chatSend(me, s.args().string("player"), s.args().string("text")))))
                 .literal("list", c -> c.optionalArgument("options", ArgType.TEXT)
                         .executes(s -> player(s, me -> list(me, s.args().has("options") ? s.args().string("options").strip() : ""))))
@@ -122,6 +122,11 @@ public final class Mailboxes implements ArborMod {
         me.sendMessage("/mail send <player> <text> - write to a player, online or not");
         me.sendMessage("/mail list [unread] [page] - your messages, newest first (/mail unread for new ones)");
         me.sendMessage("/mail read <id> - read one; /mail delete <id> - delete one for good");
+    }
+
+    /** Tab completion for {@code /mail send <player>}: every player this server has seen, online or not (Arbor 0.8.0). */
+    private List<String> suggestRecipients(CommandSender sender, String partial) {
+        return context.server().knownPlayerNames();
     }
 
     // ---- the screen (Arbor clients); everyone else gets the chat versions below
