@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.0 (2026-12-15)
+
 - `/mail send <player>` tab-completes the names of players the server has seen, online or not (Arbor 0.8.0 `suggests` and
   `Server.knownPlayerNames`; works on unmodified clients).
 - **Dialog forms for clients without Arbor.** Bare `/mail` (and `/mail inbox`) on a client without the Arbor mod now opens the
