@@ -16,8 +16,9 @@ import java.util.function.Function;
  * arbor's {@code Server.playerId}. Old {@code name.*} keys that earlier versions wrote to the server file are
  * no longer read and are left alone.
  *
- * <p>Sending takes two writes: first {@code next} is advanced, then the message is stored. A crash between
- * them leaves a gap in the ids, never a lost or overwritten message.
+ * <p>Sending is one write ({@link DataStore#setAll}): the message and the advanced {@code next} are saved together or
+ * not at all, so a crash leaves the old mailbox or the new one, never a gap in the ids and never a reused id.
+ * Mail holds text only (no items, no coins), so nothing here can be copied by a stop in the middle of a save.
  */
 final class MailStore {
     /** One stored message. {@code senderId} is empty for messages from mods. */
@@ -47,9 +48,11 @@ final class MailStore {
             return Result.MAILBOX_FULL;
         }
         int id = nextId(box);
-        box.set("next", Integer.toString(id + 1));
         String label = senderName.replace('|', '/').replace('\n', ' ').strip();
-        box.set(PREFIX + id, System.currentTimeMillis() + "|1|" + senderId + "|" + label + "|" + clean);
+        java.util.Map<String, String> both = new java.util.LinkedHashMap<>();
+        both.put("next", Integer.toString(id + 1));
+        both.put(PREFIX + id, System.currentTimeMillis() + "|1|" + senderId + "|" + label + "|" + clean);
+        box.setAll(both);   // DELIVERED only after this returned: a failed save throws and nothing was stored
         return Result.DELIVERED;
     }
 
@@ -71,14 +74,24 @@ final class MailStore {
         return box.get(PREFIX + id).flatMap(v -> parse(PREFIX + id, v));
     }
 
-    synchronized void markRead(UUID owner, int id) {
-        DataStore box = players.apply(owner);
-        box.get(PREFIX + id).ifPresent(v -> {
-            String[] f = v.split("\\|", 5);
-            if (f.length == 5 && f[1].equals("1")) {
-                box.set(PREFIX + id, f[0] + "|0|" + f[2] + "|" + f[3] + "|" + f[4]);
+    /**
+     * Marks a message read. A save that fails (disk full) must not stop the player reading it: false means the mark
+     * was not saved and the message stays unread.
+     */
+    synchronized boolean markRead(UUID owner, int id) {
+        try {
+            DataStore box = players.apply(owner);
+            Optional<String> v = box.get(PREFIX + id);
+            if (v.isPresent()) {
+                String[] f = v.get().split("\\|", 5);
+                if (f.length == 5 && f[1].equals("1")) {
+                    box.set(PREFIX + id, f[0] + "|0|" + f[2] + "|" + f[3] + "|" + f[4]);
+                }
             }
-        });
+            return true;
+        } catch (java.io.UncheckedIOException e) {
+            return false;
+        }
     }
 
     synchronized boolean delete(UUID owner, int id) {

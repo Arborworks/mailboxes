@@ -117,6 +117,23 @@ public final class Mailboxes implements ArborMod {
                 .runCommand("/mail").hover("Open your mailbox (/mail)")));
     }
 
+    private void markRead(Player me, int id) {
+        if (!store.markRead(me.uuid(), id)) {
+            log.warn("could not save that message #" + id + " of " + me.name() + " is read (the save failed); it stays unread");
+        }
+    }
+
+    /** Deletes one message; false (with a line to the player) when the save failed and nothing changed. */
+    private boolean tryDelete(Player me, int id) {
+        try {
+            return store.delete(me.uuid(), id);
+        } catch (java.io.UncheckedIOException e) {
+            me.sendMessage("Message #" + id + " could not be deleted just now (the server could not save). Nothing was changed.");
+            log.warn("could not delete message #" + id + " of " + me.name() + ": " + e.getMessage());
+            return false;
+        }
+    }
+
     private void help(Player me) {
         me.sendMessage("Mailbox: /mail opens it. Commands:");
         me.sendMessage("/mail send <player> <text> - write to a player, online or not");
@@ -230,15 +247,18 @@ public final class Mailboxes implements ArborMod {
             b.button("reply", "Reply");
         }
         b.button("delete", "Delete").button("back", "Back");
-        store.markRead(me.uuid(), id);
+        markRead(me, id);
         log.info(me.name() + " read message #" + id + " from " + mail.senderName() + " (dialog)");
         me.showDialog(b.build(), a -> {
             switch (a.button()) {
                 case "reply" -> composeDialog(me, mail.senderName(), "", "");
                 case "delete" -> {
-                    store.delete(me.uuid(), id);
-                    log.info(me.name() + " deleted message #" + id + " (dialog)");
-                    inboxDialog(me, "Deleted message #" + id + ".");
+                    if (tryDelete(me, id)) {
+                        log.info(me.name() + " deleted message #" + id + " (dialog)");
+                        inboxDialog(me, "Deleted message #" + id + ".");
+                    } else {
+                        inboxDialog(me, "Message #" + id + " was not deleted.");
+                    }
                 }
                 default -> inboxDialog(me, "");
             }
@@ -317,7 +337,7 @@ public final class Mailboxes implements ArborMod {
             return;
         }
         Mail mail = m.get();
-        store.markRead(me.uuid(), id);
+        markRead(me, id);
         log.info(me.name() + " read message #" + id + " from " + mail.senderName());
         Map<String, Consumer<Map<String, String>>> act = new HashMap<>();
         List<Node> btn = new ArrayList<>();
@@ -344,7 +364,7 @@ public final class Mailboxes implements ArborMod {
         }
         Map<String, Consumer<Map<String, String>>> act = new HashMap<>();
         act.put("confirm", f -> {
-            boolean ok = store.delete(me.uuid(), id);
+            boolean ok = tryDelete(me, id);
             if (ok) {
                 log.info(me.name() + " deleted message #" + id);
             }
@@ -406,7 +426,13 @@ public final class Mailboxes implements ArborMod {
         if (text.length() >= 2 && text.startsWith("\"") && text.endsWith("\"")) {
             text = text.substring(1, text.length() - 1);
         }
-        Result r = store.deliver(to.get(), me.uuid().toString(), me.name(), text, maxLength, maxBox);
+        Result r;
+        try {
+            r = store.deliver(to.get(), me.uuid().toString(), me.name(), text, maxLength, maxBox);
+        } catch (java.io.UncheckedIOException e) {
+            log.warn(me.name() + " tried to send to " + name + " but the mailbox could not be saved: " + e.getMessage());
+            return new Outcome(false, "The message could not be saved just now, so nothing was sent. Try again in a moment.");
+        }
         return switch (r) {
             case DELIVERED -> {
                 log.info(me.name() + " sent a message to " + name + " (" + to.get() + ")");
@@ -479,12 +505,12 @@ public final class Mailboxes implements ArborMod {
             me.sendMessage(Text.literal("[Reply]").color("green").suggestCommand("/mail send " + mail.senderName() + " ")
                     .append(Text.literal(" [Delete]").color("red").runCommand("/mail delete " + id)));
         }
-        store.markRead(me.uuid(), id);
+        markRead(me, id);
         log.info(me.name() + " read message #" + id + " from " + mail.senderName());
     }
 
     private void delete(Player me, int id) {
-        if (store.delete(me.uuid(), id)) {
+        if (tryDelete(me, id)) {
             me.sendMessage("Deleted message #" + id + ".");
             log.info(me.name() + " deleted message #" + id);
         } else {
