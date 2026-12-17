@@ -63,6 +63,28 @@ An unknown recipient is refused, and nothing is stored:
 
 The screenshots come from a real 26.3 client; `scripts/doc-shots-steps.sh` takes them again.
 
+### The mailbox screen
+
+On a client with Arbor, `/mail` opens the mailbox. A new message is announced with a chat line and a clickable `[Open mailbox]`:
+
+![The chat line "New message from AliceBot. [Open mailbox]" with AliceBot standing in front of the player](docs/media/mailbox-notice-clickable.png)
+
+An empty mailbox says so and offers New message and Close:
+
+![The Mailbox screen: "Your mailbox is empty." with the buttons New message and Close](docs/media/mailbox-empty.png)
+
+With mail, the screen lists the messages newest first, `[NEW]` for unread ones, with a Read and a Delete button on each row (paging when there are more than fit):
+
+![The Mailbox screen: "3 messages, 3 unread. Page 1/1" and three [NEW] rows from AliceBot, each with Read and Delete, plus New message and Close](docs/media/mailbox-inbox.png)
+
+Read shows the message with its sender and date, and offers Reply, Delete and Back:
+
+![The message view: "From AliceBot, 2026-12-13 22:29 UTC", the text "Bring a pickaxe." and the buttons Reply, Delete and Back](docs/media/mailbox-read.png)
+
+New message is the compose form: a player name (a player who has joined the server) and the text, up to 256 characters:
+
+![The compose form: "Send a message to a player who has joined this server (online or not)." with a Player name field, a Message field, and Send and Back buttons](docs/media/mailbox-compose.png)
+
 ## Config (`config/mailboxes.properties`, written on first start)
 
 | Key | Default | Meaning |
