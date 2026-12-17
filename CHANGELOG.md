@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 (2026-12-16)
 
 - A message and its number are now saved together, in one write.
 - Fixed: mail can be read while the server cannot save (a full disk); it stays unread. A failed send or delete now tells the player that nothing was changed.
