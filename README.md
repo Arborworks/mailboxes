@@ -13,7 +13,7 @@ is changed: mail lives in Arbor's side files (`arbor-data/mailboxes/`), so remov
 |---|---|
 | `/mail` (or `/mail inbox`) | Opens the mailbox screen on a client with Arbor 0.7.0 or newer: your messages (newest first, `[NEW]` for unread) with Read and Delete buttons, paging, and a New message form. Reading a message offers Reply, Delete and Back. Without Arbor on the client the game's own dialog screen is used instead (pick a message, Read, Reply, Delete, New message), see below. |
 | `/mail dialog` | The same dialog form on any client, also one with Arbor. |
-| `/mail help` | One line listing the commands. |
+| `/mail help` | A few lines listing the commands. |
 | `/mail send <player> <text>` | Sends a message. The recipient must have joined this server at least once (found through Arbor's user cache, case-insensitive). Quotes around the text are optional. |
 | `/mail list [unread] [page]` | Lists your messages, newest first, 8 per page, with a preview. `[NEW]` marks unread ones. |
 | `/mail unread [page]` | Shortcut for `/mail list unread`. |
@@ -26,8 +26,8 @@ per mailbox and never reused.
 ### Dialog forms on a vanilla client
 
 A player whose client has no Arbor mod gets the mailbox as the game's own dialog screens (Arbor's `Player.showDialog`, Arbor
-0.8.0 or later): the inbox with a message picker, the message with Reply / Delete / Back, and a New message form with To
-and Message fields. Nothing is installed on the client and nothing is saved by the dialogs; mail still lives only in
+0.8.0 or later): the inbox with a message picker (the 12 newest messages), the message with Reply / Delete / Back (Delete
+asks first: Delete it / Keep it), and a New message form with To and Message fields. Nothing is installed on the client and nothing is saved by the dialogs; mail still lives only in
 `arbor-data/mailboxes/`. `scripts/run-mailboxes-test.sh` proves it with the scripted vanilla-protocol client: it reads the
 dialog packet, answers it as the game does (a custom click action with the input values) and checks that the reply arrived.
 
@@ -73,7 +73,7 @@ An empty mailbox says so and offers New message and Close:
 
 ![The Mailbox screen: "Your mailbox is empty." with the buttons New message and Close](docs/media/mailbox-empty.png)
 
-With mail, the screen lists the messages newest first, `[NEW]` for unread ones, with a Read and a Delete button on each row (paging when there are more than fit):
+With mail, the screen lists the messages newest first, `[NEW]` for unread ones, with a Read and a Delete button on each row (paging, 8 per page, when there are more). Delete asks first (Delete it / Keep it):
 
 ![The Mailbox screen: "3 messages, 3 unread. Page 1/1" and three [NEW] rows from AliceBot, each with Read and Delete, plus New message and Close](docs/media/mailbox-inbox.png)
 
@@ -104,14 +104,18 @@ context.services().lookup(MailboxesApi.class).ifPresent(api -> {
 ```
 
 `send(label, uuid, text)` returns `DELIVERED`, `TEXT_EMPTY`, `TEXT_TOO_LONG` or `MAILBOX_FULL`; `resolve(name)` maps a
-name to a known player's UUID; `unread(uuid)` counts unread messages.
+name to a known player's UUID; `unread(uuid)` counts unread messages. A blank label shows as "a mod". Call it on the
+server thread.
 
 ## Data safety
 
-Every write goes through Arbor's `DataStore` (write to a temporary file, atomic rename), one file per player plus and no
-name index (older versions wrote `name.*` keys to the server file; they are ignored and left in place). Sending first advances the mailbox's id counter, then stores the message, so a crash
-between the two leaves at most a gap in the ids. `scripts/run-mailboxes-test.sh` kills the server with `kill -9`
-right after a send and checks the mail is still there.
+Every write goes through Arbor's `DataStore` (write to a temporary file, atomic rename), one file per player and no
+name index (older versions wrote `name.*` keys to the server file; they are ignored and left in place). Sending stores
+the message and the mailbox's advanced id counter in one write, so a crash leaves the old mailbox or the new one: no gap
+in the ids and no reused id. `scripts/run-mailboxes-test.sh` kills the server with `kill -9` right after a send and
+checks the mail is still there; `scripts/run-mailboxes-crash-test.sh` kills it at several moments of a burst of sends,
+reads and deletes, and `test/.../MailCrashTest.java` (run by `scripts/unit-test.sh`, no game needed) does the same for
+every write of the store.
 
 ## Not ported yet
 
@@ -119,7 +123,7 @@ right after a send and checks the mail is still there.
 - Archive and unarchive (`/m archive`), `list archived`
 - `/m config` and `/m stats`, welcome message and quotes options, usage reporting (deliberately not ported)
 - Permission nodes (Arbor has operator levels only)
-- Tab completion of offline player names and message ids (see Arbor gaps below)
+- Tab completion of message ids (player names for `/mail send` do complete, offline ones too)
 - Importing data from the Spigot plugin (this starts with fresh data)
 - Later: mail across a tenant's servers through dsh-link
 
@@ -129,7 +133,9 @@ right after a send and checks the mail is still there.
   `Server.playerId(name)` reads the game's user cache, so the mod no longer keeps its own name index. Mail still
   cannot go to a player who never joined.
 - Resolved in Arbor 0.7.0: `/mail` now uses literal subcommands (`send`, `list`, `unread`, `read`, `delete`, `inbox`, `help`) that tab-complete.
-- Still open: a command argument cannot suggest offline players who joined before, so the recipient of `/mail send` is a plain word (typo-checked on send); the screen has no scrolling list widget on server screens, so the mailbox pages 8 messages at a time.
+- Resolved in Arbor 0.8.0: the recipient of `/mail send` tab-completes every player the server has seen, online or not
+  (`suggests` and `Server.knownPlayerNames`); it is still typo-checked on send.
+- Still open: the screen has no scrolling list widget on server screens, so the mailbox pages 8 messages at a time.
 
 Requires Arbor 0.8.0 or newer.
 

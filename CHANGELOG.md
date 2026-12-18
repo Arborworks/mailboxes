@@ -5,6 +5,10 @@
 - `/mail delete <id>` (and the `[Delete]` link in `/mail read`) asks first with a clickable [Confirm] (or the command to type) that runs `/mail delete <id> confirm`; a request lasts 30 seconds per player and message. `confirm` without a request does nothing. The mailbox screen still has its own confirmation.
 - The message dialog's Delete button now asks too (a Delete it / Keep it step). The question names the message itself: if message numbers changed meanwhile, nothing is deleted.
 - Scripts, command blocks or macros that ran `/mail delete <id>` as a player now get the question and must send `/mail delete <id> confirm` as well.
+- Docs: the README now matches the code: a send is one write (no id gap after a crash), offline player names for
+  `/mail send` already tab-complete (no longer listed as missing or as an Arbor gap), the screen's and the dialog's
+  Delete ask first, the dialog picker shows the 12 newest messages, `/mail help` is several lines, a blank
+  `MailboxesApi` label shows as "a mod", and the crash and unit tests are named.
 
 ## 0.2.1 (2026-12-16)
 
